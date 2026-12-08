@@ -67,16 +67,17 @@ export default function PortfolioShowcase({
     : orderedProjects.slice(0, 3)
 
   const displayedTechStacks = useMemo(() => {
-    const filtered = techStacks.filter(
-      (item) => !EXCLUDED_TECH_NAMES.has(item.name.trim().toLowerCase())
-    )
+    const filtered = techStacks
+      .filter((item) => !EXCLUDED_TECH_NAMES.has(item.name.trim().toLowerCase()))
+      .sort((a, b) => a.id - b.id)
+
     const existingNames = new Set(
       filtered.map((item) => item.name.trim().toLowerCase())
     )
     const missingCore: TechStack[] = CORE_TECH_NAMES.filter(
       (name) => !existingNames.has(name.toLowerCase())
     ).map((name, idx) => ({
-      id: -(idx + 1),
+      id: Number.MAX_SAFE_INTEGER - CORE_TECH_NAMES.length + idx,
       name,
       logo_url: null,
       created_at: '',

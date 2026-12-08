@@ -46,7 +46,9 @@ export default function usePortfolio() {
 
       if (cachedProjects) setProjects(sortProjectsByDisplayOrder(cachedProjects))
       if (cachedCertificates) setCertificates(cachedCertificates)
-      if (cachedTechStacks) setTechStacks(cachedTechStacks)
+      if (cachedTechStacks) {
+        setTechStacks([...cachedTechStacks].sort((a, b) => a.id - b.id))
+      }
 
       if (cachedProjects || cachedCertificates || cachedTechStacks) {
         setLoading(false)

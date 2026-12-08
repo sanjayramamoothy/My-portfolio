@@ -28,7 +28,7 @@ export const fetchTechStacks = async (): Promise<TechStack[]> => {
   const { data, error } = await supabase
     .from('tech_stack')
     .select('*')
-    .order('created_at', {
+    .order('id', {
       ascending: true,
     })
 

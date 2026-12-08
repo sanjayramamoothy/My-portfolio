@@ -30,7 +30,7 @@ export default function TechStackPage() {
     const { data, error } = await supabase
       .from("tech_stack")
       .select("*")
-      .order("created_at", { ascending: true });
+      .order("id", { ascending: true });
 
     if (!error && data) {
       setTechStacks(data as TechStack[]);
@@ -45,7 +45,7 @@ export default function TechStackPage() {
       const { data, error } = await supabase
         .from("tech_stack")
         .select("*")
-        .order("created_at", { ascending: true });
+        .order("id", { ascending: true });
 
       if (!active) return;
       if (!error && data) {
