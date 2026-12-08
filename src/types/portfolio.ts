@@ -8,6 +8,7 @@ export interface Project {
   key_features: string[] | string | null;
   image_url: string | null;
   image_urls: string[] | string | null;
+  display_order?: number | null;
   created_at: string;
   updated_at?: string | null;
 }

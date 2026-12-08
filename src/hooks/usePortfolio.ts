@@ -6,6 +6,7 @@ import {
   fetchProjects,
   fetchTechStacks,
 } from '@/lib/portfolioService'
+import { sortProjectsByDisplayOrder } from '@/lib/formatters'
 import type { Certificate, Project, TechStack } from '@/types/portfolio'
 
 function readCachedArray<T>(key: string): T[] | null {
@@ -43,7 +44,7 @@ export default function usePortfolio() {
       const cachedCertificates = readCachedArray<Certificate>('portfolioCertificates')
       const cachedTechStacks = readCachedArray<TechStack>('portfolioTechStacks')
 
-      if (cachedProjects) setProjects(cachedProjects)
+      if (cachedProjects) setProjects(sortProjectsByDisplayOrder(cachedProjects))
       if (cachedCertificates) setCertificates(cachedCertificates)
       if (cachedTechStacks) setTechStacks(cachedTechStacks)
 

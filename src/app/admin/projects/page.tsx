@@ -6,6 +6,7 @@ import Sidebar from "@/app/admin/Sidebar";
 import { Plus } from "lucide-react";
 import AddProjectModal from "./AddProjectModal";
 import { supabase } from "@/lib/supabase";
+import { sortProjectsByDisplayOrder } from "@/lib/formatters";
 import type { Project } from "@/types/portfolio";
 
 export default function ProjectsPage() {
@@ -19,6 +20,7 @@ export default function ProjectsPage() {
     const { data, error } = await supabase
       .from("projects")
       .select("*")
+      .order("display_order", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true });
 
     if (!error && data) {
@@ -35,6 +37,7 @@ export default function ProjectsPage() {
       const { data, error } = await supabase
         .from("projects")
         .select("*")
+        .order("display_order", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: true });
 
       if (!active) return;
@@ -70,10 +73,7 @@ export default function ProjectsPage() {
   const handleAdd = (newProject: Project) => {
     setProjects((prev) => {
       if (prev.some((p) => p.id === newProject.id)) return prev;
-      return [...prev, newProject].sort(
-        (a, b) =>
-          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-      );
+      return sortProjectsByDisplayOrder([...prev, newProject]);
     });
   };
 

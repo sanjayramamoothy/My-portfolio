@@ -5,9 +5,8 @@ export const fetchProjects = async (): Promise<Project[]> => {
   const { data, error } = await supabase
     .from('projects')
     .select('*')
-    .order('created_at', {
-      ascending: true,
-    })
+    .order('display_order', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: true })
 
   if (error) throw error
   return (data as Project[]) || []

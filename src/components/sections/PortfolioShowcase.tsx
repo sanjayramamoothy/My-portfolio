@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, ChevronDown, ChevronUp, Code2 } from 'lucide-react'
 import { FaPython, FaLinux, FaGitAlt } from 'react-icons/fa'
 import type { Certificate, Project, TechStack } from '@/types/portfolio'
+import { sortProjectsByDisplayOrder } from '@/lib/formatters'
 import PortfolioCard from './PortfolioCard'
 
 const EXCLUDED_TECH_NAMES = new Set(['html', 'html5', 'css', 'css3', 'java'])
@@ -56,7 +57,14 @@ export default function PortfolioShowcase({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [previewOpen])
 
-  const displayedProjects = showAllProjects ? projects : projects.slice(0, 3)
+  const orderedProjects = useMemo(
+    () => sortProjectsByDisplayOrder(projects),
+    [projects]
+  )
+
+  const displayedProjects = showAllProjects
+    ? orderedProjects
+    : orderedProjects.slice(0, 3)
 
   const displayedTechStacks = useMemo(() => {
     const filtered = techStacks.filter(
@@ -295,7 +303,7 @@ export default function PortfolioShowcase({
                       />
                     ))}
                   </div>
-                ) : projects.length === 0 ? (
+                ) : orderedProjects.length === 0 ? (
                   <div className="rounded-[26px] border border-white/10 bg-white/[0.03] py-16 text-center text-sm text-white/40">
                     No projects added yet.
                   </div>
@@ -336,7 +344,7 @@ export default function PortfolioShowcase({
                 )}
 
                 {/* SEE MORE / LESS */}
-                {!loading && projects.length > 3 && (
+                {!loading && orderedProjects.length > 3 && (
                   <motion.div
                     layout
                     transition={{ duration: 0.6, ease: smoothEase }}

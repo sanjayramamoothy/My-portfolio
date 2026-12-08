@@ -563,7 +563,7 @@ export default function ProjectDetailPage() {
                     live_url: e.target.value,
                   })
                 }
-                placeholder="Live Demo URL"
+                placeholder="Live App URL"
                 className="bg-[#111] border border-white/10 rounded-xl px-4 py-3 w-full sm:w-[260px] outline-none text-sm"
               />
             ) : safeLiveUrl ? (
@@ -571,10 +571,12 @@ export default function ProjectDetailPage() {
                 href={safeLiveUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label={`Open live app for ${project.title}`}
+                title="Open live app"
                 className="flex items-center justify-center sm:justify-start gap-2 px-4 py-3 rounded-xl bg-[#101010] border border-white/10 hover:bg-white/5 transition"
               >
                 <ExternalLink size={15} />
-                <span className="text-sm">Live Demo</span>
+                <span className="text-sm">Live App</span>
               </a>
             ) : (
               <div className="flex items-center justify-center sm:justify-start gap-2 px-4 py-3 rounded-xl bg-[#101010] border border-white/10 text-white/45">

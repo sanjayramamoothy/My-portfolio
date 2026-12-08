@@ -335,10 +335,12 @@ export default function PortfolioDetailPage() {
                   href={safeLiveUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-label={`Open live app for ${project.title}`}
+                  title="Open live app"
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-br from-[#111] to-[#181818] border border-white/10 hover:bg-white/5 hover:border-white/20 transition-all duration-300 text-sm"
                 >
                   <ExternalLink size={14} />
-                  Live Demo
+                  Live App
                 </a>
               ) : (
                 <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#101010] border border-white/10 text-white/40 text-sm">

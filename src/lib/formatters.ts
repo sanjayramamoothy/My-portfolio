@@ -105,3 +105,26 @@ export function extractStoragePathFromPublicUrl(
   if (idx === -1) return null;
   return decodeURIComponent(publicUrl.slice(idx + marker.length));
 }
+
+/**
+ * Sorts projects by `display_order` ascending (nulls last), then `created_at` ascending.
+ */
+export function sortProjectsByDisplayOrder<
+  T extends { display_order?: number | null; created_at?: string | null }
+>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const orderA =
+      typeof a.display_order === "number" && Number.isFinite(a.display_order)
+        ? a.display_order
+        : Number.POSITIVE_INFINITY;
+    const orderB =
+      typeof b.display_order === "number" && Number.isFinite(b.display_order)
+        ? b.display_order
+        : Number.POSITIVE_INFINITY;
+    if (orderA !== orderB) return orderA - orderB;
+
+    const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+    return timeA - timeB;
+  });
+}

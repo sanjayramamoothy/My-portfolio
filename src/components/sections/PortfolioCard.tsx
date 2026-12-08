@@ -72,9 +72,11 @@ export default function PortfolioCard({
             href={safeLiveUrl}
             target="_blank"
             rel="noopener noreferrer"
+            aria-label={`Open live app for ${title}`}
+            title="Open live app"
             className="flex items-center gap-2 text-[13px] text-white/70 hover:text-white transition-all"
           >
-            Live Demo
+            Live App
             <ArrowUpRight size={14} />
           </a>
         ) : (
