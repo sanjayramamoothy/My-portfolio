@@ -1,21 +1,50 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/app/admin/Sidebar";
 import { Plus } from "lucide-react";
 import AddProjectModal from "./AddProjectModal";
 import { supabase } from "@/lib/supabase";
+import type { Project } from "@/types/portfolio";
 
 export default function ProjectsPage() {
   const router = useRouter();
 
   const [open, setOpen] = useState(false);
-  const [projects, setProjects] = useState<any[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const fetchProjects = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("projects")
+      .select("*")
+      .order("created_at", { ascending: true });
+
+    if (!error && data) {
+      setProjects(data as Project[]);
+    }
+
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
-    fetchProjects();
+    let active = true;
+
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from("projects")
+        .select("*")
+        .order("created_at", { ascending: true });
+
+      if (!active) return;
+      if (!error && data) {
+        setProjects(data as Project[]);
+      }
+      setLoading(false);
+    };
+
+    loadInitial();
 
     const channel = supabase
       .channel("projects-realtime")
@@ -33,46 +62,24 @@ export default function ProjectsPage() {
       .subscribe();
 
     return () => {
+      active = false;
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [fetchProjects]);
 
-  const fetchProjects = async () => {
-    const { data, error } = await supabase
-      .from("projects")
-      .select("*");
-
-    if (!error && data) {
-      const sortedProjects = data.sort(
-        (a, b) =>
-          new Date(a.created_at).getTime() -
-          new Date(b.created_at).getTime()
-      );
-
-      setProjects(sortedProjects);
-    }
-
-    setLoading(false);
-  };
-
-  const handleAdd = (newProject: any) => {
+  const handleAdd = (newProject: Project) => {
     setProjects((prev) => {
-      const updated = [...prev, newProject];
-
-      return updated.sort(
+      if (prev.some((p) => p.id === newProject.id)) return prev;
+      return [...prev, newProject].sort(
         (a, b) =>
-          new Date(a.created_at).getTime() -
-          new Date(b.created_at).getTime()
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
       );
     });
   };
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white overflow-hidden">
-      {/* SIDEBAR */}
-      <div className="fixed left-0 top-0 h-screen z-40">
-        <Sidebar />
-      </div>
+      <Sidebar />
 
       {/* MAIN */}
       <main className="lg:ml-[250px] pt-[100px] lg:pt-0 min-h-screen flex flex-col">
@@ -119,6 +126,7 @@ export default function ProjectsPage() {
                     {project.image_url ? (
                       <img
                         src={project.image_url}
+                        alt={project.title}
                         className="w-full h-full object-cover hover:scale-105 transition duration-500"
                       />
                     ) : (
@@ -140,17 +148,13 @@ export default function ProjectsPage() {
                   <div className="flex items-center justify-between mt-auto gap-3 flex-wrap">
                     <span className="text-[10px] text-white/30">
                       {project.created_at
-                        ? new Date(
-                            project.created_at
-                          ).toLocaleDateString()
+                        ? new Date(project.created_at).toLocaleDateString()
                         : "No Date"}
                     </span>
 
                     <button
                       onClick={() =>
-                        router.push(
-                          `/admin/projects/${project.id}`
-                        )
+                        router.push(`/admin/projects/${project.id}`)
                       }
                       className="px-3 py-1.5 rounded-xl border border-white/10 hover:bg-white hover:text-black transition text-[12px]"
                     >

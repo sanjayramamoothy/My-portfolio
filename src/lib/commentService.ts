@@ -1,6 +1,8 @@
 import { supabase } from '@/lib/supabase'
+import { buildSafeStorageFilename } from '@/lib/formatters'
+import type { CommentItem } from '@/types/portfolio'
 
-export const fetchCommentsService = async () => {
+export const fetchCommentsService = async (): Promise<CommentItem[]> => {
   const { data, error } = await supabase
     .from('comments')
     .select('*')
@@ -9,13 +11,13 @@ export const fetchCommentsService = async () => {
 
   if (error) throw error
 
-  return data || []
+  return (data as CommentItem[]) || []
 }
 
 export const likeCommentService = async (
   id: number,
   currentLikes: number
-) => {
+): Promise<number> => {
   const newLikes = (currentLikes || 0) + 1
 
   const { error } = await supabase
@@ -30,8 +32,8 @@ export const likeCommentService = async (
 
 export const uploadCommentImageService = async (
   image: File
-) => {
-  const fileName = `${Date.now()}-${image.name}`
+): Promise<string> => {
+  const fileName = buildSafeStorageFilename('comment', image.name)
 
   const { error } = await supabase.storage
     .from('comments')
@@ -54,7 +56,7 @@ export const createCommentService = async ({
   name: string
   comment: string
   imageUrl: string | null
-}) => {
+}): Promise<CommentItem> => {
   const { data, error } = await supabase
     .from('comments')
     .insert([
@@ -72,5 +74,5 @@ export const createCommentService = async ({
 
   if (error) throw error
 
-  return data
+  return data as CommentItem
 }

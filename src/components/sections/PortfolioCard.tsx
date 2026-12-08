@@ -1,19 +1,17 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import {
-  ArrowRight,
-  ArrowUpRight,
-} from 'lucide-react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { getSafeHttpUrl } from '@/lib/formatters'
 
 type Props = {
   title: string
   description: string
   index: number
   id?: string
-  image?: string
-  live_url?: string
+  image?: string | null
+  live_url?: string | null
 }
 
 export default function PortfolioCard({
@@ -25,6 +23,7 @@ export default function PortfolioCard({
   live_url,
 }: Props) {
   const router = useRouter()
+  const safeLiveUrl = getSafeHttpUrl(live_url)
 
   return (
     <motion.div
@@ -38,6 +37,7 @@ export default function PortfolioCard({
         x: 0,
         y: 0,
       }}
+      viewport={{ once: true, amount: 0.15 }}
       transition={{
         duration: 0.75,
         delay: index * 0.06,
@@ -49,6 +49,8 @@ export default function PortfolioCard({
         {image ? (
           <img
             src={image}
+            alt={title}
+            loading="lazy"
             className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
           />
         ) : (
@@ -65,26 +67,23 @@ export default function PortfolioCard({
       </p>
 
       <div className="mt-auto pt-4 flex items-center justify-between">
-        {live_url ? (
+        {safeLiveUrl ? (
           <a
-            href={live_url}
+            href={safeLiveUrl}
             target="_blank"
+            rel="noopener noreferrer"
             className="flex items-center gap-2 text-[13px] text-white/70 hover:text-white transition-all"
           >
             Live Demo
             <ArrowUpRight size={14} />
           </a>
         ) : (
-          <div className="text-[13px] text-white/35">
-            No Link
-          </div>
+          <div className="text-[13px] text-white/35">No Link</div>
         )}
 
         {id && (
           <button
-            onClick={() =>
-              router.push(`/portfolio/${id}`)
-            }
+            onClick={() => router.push(`/portfolio/${id}`)}
             className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 transition-all flex items-center gap-2 text-[13px]"
           >
             Details

@@ -74,29 +74,38 @@ export default function WelcomeScreen() {
                   scale: 1,
                   rotate: 0,
                   y: 0,
+                  transition: {
+                    duration: 1.4,
+                    ease: [0.22, 1, 0.36, 1],
+                  },
                 },
               }}
-              transition={{
-                duration: 1.8,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              animate={{
-                y: [0, -6, 0],
-                rotate: [0, 2, -2, 0],
-              }}
-              style={{
-                width: '42px',
-                height: '42px',
-                borderRadius: '999px',
-                border: '1px solid rgba(255,255,255,0.1)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: 'rgba(255,255,255,0.03)',
-                backdropFilter: 'blur(10px)',
-              }}
             >
-              <Icon size={18} color="white" />
+              <motion.div
+                animate={{
+                  y: [0, -6, 0],
+                  rotate: [0, 2, -2, 0],
+                }}
+                transition={{
+                  duration: 2.6,
+                  repeat: Infinity,
+                  ease: 'easeInOut',
+                  delay: index * 0.25,
+                }}
+                style={{
+                  width: '42px',
+                  height: '42px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'rgba(255,255,255,0.03)',
+                  backdropFilter: 'blur(10px)',
+                }}
+              >
+                <Icon size={18} color="white" />
+              </motion.div>
             </motion.div>
           ))}
         </motion.div>
@@ -119,7 +128,6 @@ export default function WelcomeScreen() {
               flexWrap: 'wrap',
             }}
           >
-            {/* Welcome */}
             <motion.span
               initial={{ opacity: 0, x: 120 }}
               animate={{ opacity: 1, x: 0 }}
@@ -137,7 +145,6 @@ export default function WelcomeScreen() {
               Welcome
             </motion.span>
 
-            {/* to my */}
             <motion.span
               initial={{ opacity: 0, x: -120 }}
               animate={{ opacity: 1, x: 0 }}
@@ -156,7 +163,6 @@ export default function WelcomeScreen() {
             </motion.span>
           </div>
 
-          {/* Portfolio */}
           <motion.h1
             initial={{ opacity: 0, y: 70 }}
             animate={{ opacity: 1, y: 0 }}
@@ -181,26 +187,26 @@ export default function WelcomeScreen() {
 
         {/* DOMAIN CAPSULE */}
         <motion.div
-  initial={{ opacity: 0, y: -40 }} // ⬅️ dari atas
-  animate={{ opacity: 1, y: 0 }}
-  transition={{
-    delay: 2.1,
-    duration: 1.6,
-    ease: [0.22, 1, 0.36, 1],
-  }}
-  style={{
-    padding: '6px 14px',
-    borderRadius: '999px',
-    border: '1px solid rgba(255,255,255,0.12)',
-    background: 'rgba(255,255,255,0.04)',
-    backdropFilter: 'blur(10px)',
-    fontSize: '12px',
-    letterSpacing: '0.12em',
-    color: 'rgba(255,255,255,0.7)',
-  }}
->
-  www.sanjay.vercel.app
-</motion.div>
+          initial={{ opacity: 0, y: -40 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            delay: 2.1,
+            duration: 1.6,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+          style={{
+            padding: '6px 14px',
+            borderRadius: '999px',
+            border: '1px solid rgba(255,255,255,0.12)',
+            background: 'rgba(255,255,255,0.04)',
+            backdropFilter: 'blur(10px)',
+            fontSize: '12px',
+            letterSpacing: '0.12em',
+            color: 'rgba(255,255,255,0.7)',
+          }}
+        >
+          www.sanjay.vercel.app
+        </motion.div>
       </motion.div>
     </div>
   )

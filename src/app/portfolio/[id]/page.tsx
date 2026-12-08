@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
+import { getSafeHttpUrl, toList } from '@/lib/formatters'
+import type { Project } from '@/types/portfolio'
 import {
   ArrowLeft,
   ChevronLeft,
@@ -21,53 +23,71 @@ import {
 } from 'lucide-react'
 
 export default function PortfolioDetailPage() {
-  const { id } = useParams()
+  const params = useParams()
+  const id = typeof params?.id === 'string' ? params.id : Array.isArray(params?.id) ? params.id[0] : ''
   const router = useRouter()
 
-  const [project, setProject] = useState<any>({
-    title: '',
-    description: '',
-    technologies: '',
-    key_features: '',
-    image_url: '',
-    image_urls: [],
-    live_url: '',
-    github_url: '',
-  })
+  const [project, setProject] = useState<Project | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [notFound, setNotFound] = useState(false)
 
   const [currentImage, setCurrentImage] = useState(0)
   const [previewOpen, setPreviewOpen] = useState(false)
 
   useEffect(() => {
-    fetchProject()
-  }, [])
+    if (!id) return
+    let active = true
 
-  const fetchProject = async () => {
-    const { data } = await supabase
-      .from('projects')
-      .select('*')
-      .eq('id', id)
-      .single()
+    const fetchProject = async () => {
+      setLoading(true)
+      const { data, error } = await supabase
+        .from('projects')
+        .select('*')
+        .eq('id', id)
+        .single()
 
-    if (data) {
-      setProject(data)
+      if (!active) return
+
+      if (error || !data) {
+        setNotFound(true)
+        setProject(null)
+      } else {
+        setProject(data as Project)
+        setNotFound(false)
+        setCurrentImage(0)
+      }
+      setLoading(false)
     }
-  }
 
-  const tech = (project?.technologies || '')
-    .split(',')
-    .filter((t: string) => t.trim() !== '')
+    fetchProject()
 
-  const features = (project?.key_features || '')
-    .split(',')
-    .filter((f: string) => f.trim() !== '')
+    return () => {
+      active = false
+    }
+  }, [id])
 
+  useEffect(() => {
+    if (!previewOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewOpen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [previewOpen])
+
+  const tech = toList(project?.technologies)
+  const features = toList(project?.key_features)
+
+  const parsedImageUrls = toList(project?.image_urls)
   const galleryImages =
-    project?.image_urls && Array.isArray(project.image_urls)
-      ? project.image_urls
+    parsedImageUrls.length > 0
+      ? parsedImageUrls
       : project?.image_url
       ? [project.image_url]
       : []
+
+  const safeLiveUrl = getSafeHttpUrl(project?.live_url)
+  const safeGithubUrl = getSafeHttpUrl(project?.github_url)
 
   const nextImage = () => {
     if (currentImage < galleryImages.length - 1) {
@@ -86,10 +106,36 @@ export default function PortfolioDetailPage() {
     router.push('/#portfolio')
   }
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#050505] text-white/50 flex items-center justify-center text-sm">
+        Loading project...
+      </div>
+    )
+  }
+
+  if (notFound || !project) {
+    return (
+      <div className="min-h-screen bg-[#050505] text-white flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-lg font-semibold">Project not found</p>
+        <p className="text-sm text-white/50">
+          The project you are looking for does not exist or could not be loaded.
+        </p>
+        <button
+          onClick={handleBack}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 transition text-sm"
+        >
+          <ArrowLeft size={14} />
+          Back to Portfolio
+        </button>
+      </div>
+    )
+  }
+
   return (
     <>
       <AnimatePresence>
-        {previewOpen && (
+        {previewOpen && galleryImages[currentImage] && (
           <motion.div
             initial={{ opacity: 0, x: 40 }}
             animate={{ opacity: 1, x: 0 }}
@@ -98,9 +144,11 @@ export default function PortfolioDetailPage() {
               duration: 0.55,
               ease: [0.22, 1, 0.36, 1],
             }}
+            onClick={() => setPreviewOpen(false)}
             className="fixed inset-0 z-[999] bg-black/95 backdrop-blur-xl flex items-center justify-center"
           >
             <button
+              aria-label="Close preview"
               onClick={() => setPreviewOpen(false)}
               className="absolute top-6 right-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 flex items-center justify-center"
             >
@@ -109,7 +157,11 @@ export default function PortfolioDetailPage() {
 
             {currentImage > 0 && (
               <button
-                onClick={prevImage}
+                aria-label="Previous image"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  prevImage()
+                }}
                 className="absolute left-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 flex items-center justify-center"
               >
                 <ChevronLeft size={20} />
@@ -125,13 +177,19 @@ export default function PortfolioDetailPage() {
                 duration: 0.6,
                 ease: [0.22, 1, 0.36, 1],
               }}
+              onClick={(e) => e.stopPropagation()}
               src={galleryImages[currentImage]}
+              alt={`${project.title} preview ${currentImage + 1}`}
               className="max-w-[85vw] max-h-[80vh] rounded-3xl object-contain"
             />
 
             {currentImage < galleryImages.length - 1 && (
               <button
-                onClick={nextImage}
+                aria-label="Next image"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  nextImage()
+                }}
                 className="absolute right-6 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 transition-all duration-300 flex items-center justify-center"
               >
                 <ChevronRight size={20} />
@@ -272,10 +330,11 @@ export default function PortfolioDetailPage() {
               }}
               className="flex flex-wrap gap-3 mb-7"
             >
-              {project.live_url ? (
+              {safeLiveUrl ? (
                 <a
-                  href={project.live_url}
+                  href={safeLiveUrl}
                   target="_blank"
+                  rel="noopener noreferrer"
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-br from-[#111] to-[#181818] border border-white/10 hover:bg-white/5 hover:border-white/20 transition-all duration-300 text-sm"
                 >
                   <ExternalLink size={14} />
@@ -288,10 +347,11 @@ export default function PortfolioDetailPage() {
                 </div>
               )}
 
-              {project.github_url ? (
+              {safeGithubUrl ? (
                 <a
-                  href={project.github_url}
+                  href={safeGithubUrl}
                   target="_blank"
+                  rel="noopener noreferrer"
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-br from-[#111] to-[#181818] border border-white/10 hover:bg-white/5 hover:border-white/20 transition-all duration-300 text-sm"
                 >
                   <GitBranch size={14} />
@@ -306,54 +366,59 @@ export default function PortfolioDetailPage() {
             </motion.div>
 
             {/* TECH */}
-            {/* TECH */}
-<motion.div
-  initial={{ opacity: 0 }}
-  animate={{ opacity: 1 }}
-  transition={{
-    duration: 0.8,
-    delay: 0.08,
-    ease: [0.22, 1, 0.36, 1],
-  }}
->
-  <div className="flex items-center gap-2 mb-3">
-    <Code2 size={14} className="text-white/70" />
-    <p className="text-[13px] font-semibold">
-      Technologies Used
-    </p>
-  </div>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{
+                duration: 0.8,
+                delay: 0.08,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+            >
+              <div className="flex items-center gap-2 mb-3">
+                <Code2 size={14} className="text-white/70" />
+                <p className="text-[13px] font-semibold">
+                  Technologies Used
+                </p>
+              </div>
 
-  <div className="flex flex-wrap gap-2">
-  {tech.map((t: string, i: number) => (
-    <motion.div
-  key={i}
-  initial={{ opacity: 0 }}
-  animate={{ opacity: 1 }}
-  transition={{
-    delay: 0.12 + i * 0.04,
-    duration: 0.5,
-    ease: [0.22, 1, 0.36, 1],
-  }}
-  className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-br from-[#101010] to-[#181818] border border-white/10 text-[11px] text-white/75"
->
-  <Box size={11} className="text-white/40" />
-  {t.trim()}
-</motion.div>
-  ))}
-</div>
-</motion.div>
+              {tech.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {tech.map((t, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{
+                        delay: 0.12 + i * 0.04,
+                        duration: 0.5,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-br from-[#101010] to-[#181818] border border-white/10 text-[11px] text-white/75"
+                    >
+                      <Box size={11} className="text-white/40" />
+                      {t}
+                    </motion.div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[12px] text-white/40">
+                  No technologies listed.
+                </p>
+              )}
+            </motion.div>
           </motion.div>
 
           {/* RIGHT */}
-<motion.div
-  initial={{ opacity: 0, x: 80 }}
-  animate={{ opacity: 1, x: 0 }}
-  transition={{
-    duration: 1,
-    ease: [0.22, 1, 0.36, 1],
-  }}
-  className="w-full pt-10 md:pt-14"
->
+          <motion.div
+            initial={{ opacity: 0, x: 80 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{
+              duration: 1,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="w-full pt-10 md:pt-14"
+          >
             {/* IMAGE */}
             {galleryImages.length > 0 && (
               <motion.div
@@ -376,12 +441,14 @@ export default function PortfolioDetailPage() {
                       ease: [0.22, 1, 0.36, 1],
                     }}
                     src={galleryImages[currentImage]}
+                    alt={`${project.title} image ${currentImage + 1}`}
                     onClick={() => setPreviewOpen(true)}
                     className="w-full h-[220px] md:h-[250px] object-cover cursor-pointer"
                   />
 
                   {currentImage > 0 && (
                     <button
+                      aria-label="Previous image"
                       onClick={prevImage}
                       className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center hover:bg-black/80 transition-all duration-300"
                     >
@@ -391,6 +458,7 @@ export default function PortfolioDetailPage() {
 
                   {currentImage < galleryImages.length - 1 && (
                     <button
+                      aria-label="Next image"
                       onClick={nextImage}
                       className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center hover:bg-black/80 transition-all duration-300"
                     >
@@ -401,9 +469,10 @@ export default function PortfolioDetailPage() {
 
                 {galleryImages.length > 1 && (
                   <div className="flex justify-center gap-2 mt-3">
-                    {galleryImages.map((_: any, i: number) => (
+                    {galleryImages.map((_, i) => (
                       <motion.button
                         key={i}
+                        aria-label={`View image ${i + 1}`}
                         initial={{
                           opacity: 0,
                           x: i % 2 === 0 ? -10 : 10,
@@ -446,30 +515,36 @@ export default function PortfolioDetailPage() {
                 <p className="text-sm font-semibold">Key Features</p>
               </div>
 
-              <ul className="space-y-2.5 text-[12px] text-white/65 leading-6">
-                {features.map((f: string, i: number) => (
-                  <motion.li
-                    key={i}
-                    initial={{
-                      opacity: 0,
-                      x: i % 2 === 0 ? 30 : -30,
-                    }}
-                    animate={{
-                      opacity: 1,
-                      x: 0,
-                    }}
-                    transition={{
-                      delay: i * 0.05,
-                      duration: 0.55,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="flex gap-3"
-                  >
-                    <span className="text-white/35">•</span>
-                    <span>{f.trim()}</span>
-                  </motion.li>
-                ))}
-              </ul>
+              {features.length > 0 ? (
+                <ul className="space-y-2.5 text-[12px] text-white/65 leading-6">
+                  {features.map((f, i) => (
+                    <motion.li
+                      key={i}
+                      initial={{
+                        opacity: 0,
+                        x: i % 2 === 0 ? 30 : -30,
+                      }}
+                      animate={{
+                        opacity: 1,
+                        x: 0,
+                      }}
+                      transition={{
+                        delay: i * 0.05,
+                        duration: 0.55,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className="flex gap-3"
+                    >
+                      <span className="text-white/35">•</span>
+                      <span>{f}</span>
+                    </motion.li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[12px] text-white/40">
+                  No key features listed.
+                </p>
+              )}
             </motion.div>
           </motion.div>
         </div>

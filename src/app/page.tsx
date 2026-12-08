@@ -11,72 +11,96 @@ import PortfolioShowcase from '@/components/sections/PortfolioShowcase'
 import ContactSection from '@/components/sections/contact/ContactSection'
 import WelcomeScreen from '@/components/WelcomeScreen'
 
+import usePortfolio from '@/hooks/usePortfolio'
 import { hasPlayedIntro, setIntroPlayed } from '@/lib/introState'
 
 export default function Home() {
   const [showWelcome, setShowWelcome] = useState(false)
   const [showApp, setShowApp] = useState(true)
+  const { projects, certificates, techStacks, loading, error } = usePortfolio()
 
-useEffect(() => {
-  const currentHash = window.location.hash
-  const pathname = window.location.pathname
+  useEffect(() => {
+    const currentHash = window.location.hash
+    const pathname = window.location.pathname
+    const skipIntroOnce = sessionStorage.getItem('skipIntroOnce') === 'true'
 
-  // kalau balik dari detail ke portfolio
-  if (currentHash === '#portfolio') {
-    setShowWelcome(false)
-    setShowApp(true)
-    return
-  }
-
-  const navEntries = performance.getEntriesByType('navigation')
-  const navigationType =
-    navEntries.length > 0
-      ? (navEntries[0] as PerformanceNavigationTiming).type
-      : null
-
-  const isReload = navigationType === 'reload'
-
-  // hanya homepage yang reset intro
-  if (isReload && pathname === '/') {
-    sessionStorage.removeItem('introPlayed')
-    sessionStorage.removeItem('heroPlayed')
-
-    if (window.location.hash) {
-      history.replaceState(null, '', '/')
+    if (skipIntroOnce) {
+      sessionStorage.removeItem('skipIntroOnce')
     }
 
-    window.scrollTo({
-      top: 0,
-      behavior: 'instant',
-    })
-  }
+    if (currentHash === '#portfolio' || skipIntroOnce) {
+      const raf = requestAnimationFrame(() => {
+        setShowWelcome(false)
+        setShowApp(true)
+      })
+      return () => cancelAnimationFrame(raf)
+    }
 
-  if (!hasPlayedIntro()) {
-    setShowWelcome(true)
-    setShowApp(false)
+    const navEntries = performance.getEntriesByType('navigation')
+    const navigationType =
+      navEntries.length > 0
+        ? (navEntries[0] as PerformanceNavigationTiming).type
+        : null
 
-    const timer = setTimeout(() => {
-      setShowWelcome(false)
-      setShowApp(true)
-      setIntroPlayed()
-    }, 2800)
+    const isReload = navigationType === 'reload'
 
-    return () => clearTimeout(timer)
-  } else {
-    setShowWelcome(false)
-    setShowApp(true)
-  }
-}, [])
+    if (isReload && pathname === '/') {
+      sessionStorage.removeItem('introPlayed')
+      sessionStorage.removeItem('heroPlayed')
+
+      if (window.location.hash) {
+        history.replaceState(null, '', '/')
+      }
+
+      window.scrollTo({
+        top: 0,
+        behavior: 'instant',
+      })
+    }
+
+    if (!hasPlayedIntro()) {
+      const raf = requestAnimationFrame(() => {
+        setShowWelcome(true)
+        setShowApp(false)
+      })
+
+      const timer = setTimeout(() => {
+        setShowWelcome(false)
+        setShowApp(true)
+        setIntroPlayed()
+      }, 2800)
+
+      return () => {
+        cancelAnimationFrame(raf)
+        clearTimeout(timer)
+      }
+    } else {
+      const raf = requestAnimationFrame(() => {
+        setShowWelcome(false)
+        setShowApp(true)
+      })
+      return () => cancelAnimationFrame(raf)
+    }
+  }, [])
 
   return (
-    <main style={{ position: 'relative', overflow: 'hidden' }}>
+    <main style={{ position: 'relative', overflowX: 'clip' }}>
       <AnimatedBackground />
 
       <div style={{ position: 'relative', zIndex: 2 }}>
         <Navbar />
         <Hero showApp={showApp} />
-        <About />
-        <PortfolioShowcase />
+        <About
+          projectCount={projects.length}
+          certificateCount={certificates.length}
+        />
+        <PortfolioShowcase
+          projects={projects}
+          certificates={certificates}
+          techStacks={techStacks}
+          loading={loading}
+          error={error}
+        />
         <ContactSection />
       </div>
 

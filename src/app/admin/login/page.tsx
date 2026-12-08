@@ -24,31 +24,31 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
-  const handleLogin = async () => {
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (!email || !password) {
-      setErrorMsg("Please fill email and password");
+    if (!email.trim() || !password) {
+      setErrorMsg("Please enter both email and password.");
       return;
     }
 
     setLoading(true);
 
     const { error } = await supabase.auth.signInWithPassword({
-      email,
+      email: email.trim(),
       password,
     });
 
     setLoading(false);
 
     if (error) {
-      setErrorMsg("Invalid email or password");
+      setErrorMsg("Invalid email or password.");
     } else {
-      setSuccessMsg("Login success, redirecting...");
-      setTimeout(() => {
-        router.push("/admin/dashboard");
-      }, 800);
+      setSuccessMsg("Login successful, redirecting...");
+      router.replace("/admin/dashboard");
+      router.refresh();
     }
   };
 
@@ -60,7 +60,10 @@ export default function LoginPage() {
 
       {/* CARD */}
       <div className="relative z-10 w-full max-w-[420px]">
-        <div className="rounded-[32px] border border-white/10 bg-white/[0.03] backdrop-blur-xl p-7 sm:p-8 shadow-[0_0_60px_rgba(255,255,255,0.03)]">
+        <form
+          onSubmit={handleLogin}
+          className="rounded-[32px] border border-white/10 bg-white/[0.03] backdrop-blur-xl p-7 sm:p-8 shadow-[0_0_60px_rgba(255,255,255,0.03)]"
+        >
           {/* TOP */}
           <div className="flex flex-col items-center text-center mb-8">
             <div className="w-16 h-16 rounded-3xl bg-white/[0.06] border border-white/10 flex items-center justify-center mb-4">
@@ -104,7 +107,8 @@ export default function LoginPage() {
 
               <input
                 type="email"
-                placeholder="masukan email"
+                autoComplete="email"
+                placeholder="Enter your email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full h-[56px] rounded-2xl bg-[#0c0c0c] border border-white/10 pl-12 pr-4 text-white outline-none focus:border-white/20 transition"
@@ -126,49 +130,40 @@ export default function LoginPage() {
 
               <input
                 type={showPassword ? "text" : "password"}
-                placeholder="masukan password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
                 value={password}
-                onChange={(e) =>
-                  setPassword(e.target.value)
-                }
+                onChange={(e) => setPassword(e.target.value)}
                 className="w-full h-[56px] rounded-2xl bg-[#0c0c0c] border border-white/10 pl-12 pr-14 text-white outline-none focus:border-white/20 transition"
               />
 
               <button
                 type="button"
-                onClick={() =>
-                  setShowPassword(!showPassword)
-                }
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-white/35 hover:text-white transition"
               >
-                {showPassword ? (
-                  <EyeOff size={18} />
-                ) : (
-                  <Eye size={18} />
-                )}
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
           </div>
 
           {/* BUTTON */}
           <button
-            onClick={handleLogin}
+            type="submit"
             disabled={loading}
             className="w-full h-[56px] rounded-2xl bg-white text-black font-medium hover:scale-[1.01] active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60"
           >
             {loading ? (
               <>
-                <Loader2
-                  size={18}
-                  className="animate-spin"
-                />
+                <Loader2 size={18} className="animate-spin" />
                 Signing In...
               </>
             ) : (
               "Login"
             )}
           </button>
-        </div>
+        </form>
       </div>
     </div>
   );

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/app/admin/Sidebar";
 import { supabase } from "@/lib/supabase";
+import type { CommentItem } from "@/types/portfolio";
 import {
   Eye,
   Users,
@@ -25,28 +27,10 @@ export default function DashboardPage() {
     pinned: 0,
   });
 
-  const [recentComments, setRecentComments] = useState<any[]>([]);
+  const [recentComments, setRecentComments] = useState<CommentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    checkAuth();
-  }, []);
-
-  const checkAuth = async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!session) {
-      router.replace("/admin/login");
-      return;
-    }
-
-    setAuthorized(true);
-    fetchDashboard();
-  };
-
-  const fetchDashboard = async () => {
+  const fetchDashboard = useCallback(async () => {
     try {
       const [
         projectsRes,
@@ -55,41 +39,19 @@ export default function DashboardPage() {
         pinnedRes,
         recentCommentsRes,
       ] = await Promise.all([
-        supabase
-          .from("projects")
-          .select("*", {
-            count: "exact",
-            head: true,
-          }),
-
+        supabase.from("projects").select("*", { count: "exact", head: true }),
         supabase
           .from("certificates")
-          .select("*", {
-            count: "exact",
-            head: true,
-          }),
-
+          .select("*", { count: "exact", head: true }),
+        supabase.from("comments").select("*", { count: "exact", head: true }),
         supabase
           .from("comments")
-          .select("*", {
-            count: "exact",
-            head: true,
-          }),
-
-        supabase
-          .from("comments")
-          .select("*", {
-            count: "exact",
-            head: true,
-          })
+          .select("*", { count: "exact", head: true })
           .eq("is_pinned", true),
-
         supabase
           .from("comments")
           .select("*")
-          .order("created_at", {
-            ascending: false,
-          })
+          .order("created_at", { ascending: false })
           .limit(30),
       ]);
 
@@ -100,34 +62,64 @@ export default function DashboardPage() {
         pinned: pinnedRes.count || 0,
       });
 
-      setRecentComments(recentCommentsRes.data || []);
+      setRecentComments((recentCommentsRes.data as CommentItem[]) || []);
     } catch (err) {
       console.error("Dashboard fetch error:", err);
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
-    setLoading(false);
-  };
+  useEffect(() => {
+    let active = true;
+
+    const checkAuth = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!active) return;
+
+      if (!user) {
+        router.replace("/admin/login");
+        return;
+      }
+
+      setAuthorized(true);
+      fetchDashboard();
+    };
+
+    checkAuth();
+
+    return () => {
+      active = false;
+    };
+  }, [fetchDashboard, router]);
 
   const cards = [
     {
       icon: Eye,
       title: "Total Projects",
       value: stats.projects,
+      href: "/admin/projects",
     },
     {
       icon: Users,
       title: "Certificates",
       value: stats.certificates,
+      href: "/admin/certificates",
     },
     {
       icon: MessageSquare,
       title: "Comments",
       value: stats.comments,
+      href: "/admin/comments",
     },
     {
       icon: Layers,
       title: "Pinned",
       value: stats.pinned,
+      href: "/admin/comments",
     },
   ];
 
@@ -175,9 +167,10 @@ export default function DashboardPage() {
               const Icon = card.icon;
 
               return (
-                <div
+                <Link
                   key={i}
-                  className="group rounded-2xl border border-white/10 px-5 py-4 bg-gradient-to-b from-white/[0.04] to-transparent hover:border-white/20 hover:bg-white/[0.06] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_0_30px_rgba(255,255,255,0.03)]"
+                  href={card.href}
+                  className="group rounded-2xl border border-white/10 px-5 py-4 bg-gradient-to-b from-white/[0.04] to-transparent hover:border-white/20 hover:bg-white/[0.06] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_0_30px_rgba(255,255,255,0.03)] block"
                 >
                   <div className="flex justify-between items-start">
                     <div>
@@ -200,12 +193,9 @@ export default function DashboardPage() {
                       Database synced
                     </p>
 
-                    <TrendingUp
-                      size={12}
-                      className="text-white/25"
-                    />
+                    <TrendingUp size={12} className="text-white/25" />
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -240,9 +230,9 @@ export default function DashboardPage() {
                     No comments available
                   </div>
                 ) : (
-                  recentComments.map((comment, i) => (
+                  recentComments.map((comment) => (
                     <div
-                      key={i}
+                      key={comment.id}
                       className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-4 hover:border-white/20 hover:bg-white/[0.05] transition-all duration-300"
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -258,9 +248,7 @@ export default function DashboardPage() {
                               </p>
 
                               <span className="text-[10px] text-white/25">
-                                {new Date(
-                                  comment.created_at
-                                ).toLocaleDateString()}
+                                {new Date(comment.created_at).toLocaleDateString()}
                               </span>
                             </div>
 
@@ -286,27 +274,30 @@ export default function DashboardPage() {
                 {
                   title: "Projects",
                   desc: `${stats.projects} total projects`,
+                  href: "/admin/projects",
                 },
                 {
                   title: "Certificates",
                   desc: `${stats.certificates} certificates`,
+                  href: "/admin/certificates",
                 },
                 {
                   title: "Comments",
                   desc: `${stats.comments} comments`,
+                  href: "/admin/comments",
                 },
                 {
-                  title: "Pinned",
-                  desc: `${stats.pinned} highlighted`,
+                  title: "Tech Stack",
+                  desc: "Manage technologies",
+                  href: "/admin/tech",
                 },
               ].map((item, i) => (
-                <div
+                <Link
                   key={i}
-                  className="rounded-2xl border border-white/10 p-5 bg-gradient-to-b from-white/[0.04] to-transparent hover:border-white/20 hover:bg-white/[0.06] transition-all duration-300 hover:-translate-y-1"
+                  href={item.href}
+                  className="rounded-2xl border border-white/10 p-5 bg-gradient-to-b from-white/[0.04] to-transparent hover:border-white/20 hover:bg-white/[0.06] transition-all duration-300 hover:-translate-y-1 block"
                 >
-                  <p className="text-sm font-medium">
-                    {item.title}
-                  </p>
+                  <p className="text-sm font-medium">{item.title}</p>
 
                   <p className="text-xs text-white/40 mt-2">
                     {loading ? "Loading..." : item.desc}
@@ -321,7 +312,7 @@ export default function DashboardPage() {
                       Active
                     </span>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           </div>

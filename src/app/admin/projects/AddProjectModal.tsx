@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { buildSafeStorageFilename, toList, validateImageFile } from "@/lib/formatters";
+import type { Project } from "@/types/portfolio";
 import { Upload, X } from "lucide-react";
 
 export default function AddProjectModal({
@@ -11,7 +13,7 @@ export default function AddProjectModal({
 }: {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (data: any) => void;
+  onAdd: (data: Project) => void;
 }) {
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
@@ -22,55 +24,75 @@ export default function AddProjectModal({
 
   const [images, setImages] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
+  const previewsRef = useRef<string[]>([]);
 
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    previewsRef.current = previews;
+  }, [previews]);
+
+  useEffect(() => {
+    return () => {
+      previewsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
 
   if (!isOpen) return null;
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 2500);
+    setTimeout(() => setToast(null), 3000);
   };
 
   const removeImage = (index: number) => {
+    const targetUrl = previews[index];
+    if (targetUrl) URL.revokeObjectURL(targetUrl);
     setImages((prev) => prev.filter((_, i) => i !== index));
     setPreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleImages = (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
+  const handleImages = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (files.length === 0) return;
 
-    setImages((prev) => [...prev, ...files]);
+    const validFiles: File[] = [];
+    for (const file of files) {
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        showToast(validationError);
+        return;
+      }
+      validFiles.push(file);
+    }
 
-    const urls = files.map((file) =>
-      URL.createObjectURL(file)
-    );
-
+    setImages((prev) => [...prev, ...validFiles]);
+    const urls = validFiles.map((file) => URL.createObjectURL(file));
     setPreviews((prev) => [...prev, ...urls]);
   };
 
-  const handleSubmit = async (
-    e: React.FormEvent
-  ) => {
+  const resetForm = () => {
+    previews.forEach((url) => URL.revokeObjectURL(url));
+    setTitle("");
+    setDesc("");
+    setLive("");
+    setGithub("");
+    setTech("");
+    setFeatures("");
+    setImages([]);
+    setPreviews([]);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!title.trim())
-      return showToast("Title wajib diisi");
-
-    if (!desc.trim())
-      return showToast("Description wajib diisi");
-
-    if (!tech.trim())
-      return showToast("Tech wajib diisi");
-
-    if (!features.trim())
-      return showToast("Features wajib diisi");
-
-    if (images.length === 0)
-      return showToast("Upload minimal 1 gambar");
+    if (!title.trim()) return showToast("Project title is required");
+    if (!desc.trim()) return showToast("Description is required");
+    if (!tech.trim()) return showToast("Technologies are required");
+    if (!features.trim()) return showToast("Key features are required");
+    if (images.length === 0) return showToast("Upload at least 1 image");
 
     setLoading(true);
 
@@ -78,14 +100,17 @@ export default function AddProjectModal({
       const uploadedUrls: string[] = [];
 
       for (const image of images) {
-        const fileName = `${Date.now()}-${Math.random()}-${image.name}`;
+        const fileName = buildSafeStorageFilename("project", image.name);
 
-        const { error: uploadError } =
-          await supabase.storage
-            .from("projects")
-            .upload(fileName, image);
+        const { error: uploadError } = await supabase.storage
+          .from("projects")
+          .upload(fileName, image);
 
-        if (uploadError) continue;
+        if (uploadError) {
+          showToast(`Upload failed: ${uploadError.message}`);
+          setLoading(false);
+          return;
+        }
 
         const { data } = supabase.storage
           .from("projects")
@@ -98,12 +123,12 @@ export default function AddProjectModal({
         .from("projects")
         .insert([
           {
-            title,
-            description: desc,
-            live_url: live || null,
-            github_url: github || null,
-            technologies: tech,
-            key_features: features,
+            title: title.trim(),
+            description: desc.trim(),
+            live_url: live.trim() || null,
+            github_url: github.trim() || null,
+            technologies: toList(tech),
+            key_features: toList(features),
             image_url: uploadedUrls[0] || null,
             image_urls: uploadedUrls,
           },
@@ -111,29 +136,20 @@ export default function AddProjectModal({
         .select()
         .single();
 
-      if (error) {
-        showToast("Gagal simpan");
+      if (error || !data) {
+        showToast(error?.message || "Failed to save project");
         setLoading(false);
         return;
       }
 
-      onAdd(data);
-
-      setTitle("");
-      setDesc("");
-      setLive("");
-      setGithub("");
-      setTech("");
-      setFeatures("");
-      setImages([]);
-      setPreviews([]);
-
+      onAdd(data as Project);
+      resetForm();
       onClose();
     } catch {
-      showToast("Terjadi error");
+      showToast("An unexpected error occurred");
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   return (
@@ -153,11 +169,13 @@ export default function AddProjectModal({
             </h2>
 
             <p className="text-[11px] sm:text-xs text-white/40 mt-1">
-              Simple portfolio input
+              Add a new portfolio project
             </p>
           </div>
 
           <button
+            type="button"
+            aria-label="Close modal"
             onClick={onClose}
             className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center transition"
           >
@@ -180,9 +198,7 @@ export default function AddProjectModal({
 
               <input
                 value={title}
-                onChange={(e) =>
-                  setTitle(e.target.value)
-                }
+                onChange={(e) => setTitle(e.target.value)}
                 className="w-full mt-2 px-4 py-3 bg-[#111] border border-white/10 rounded-2xl outline-none text-sm"
               />
             </div>
@@ -194,10 +210,7 @@ export default function AddProjectModal({
               </label>
 
               <label className="h-[86px] border border-dashed border-white/15 rounded-2xl bg-[#111] hover:bg-[#151515] transition flex flex-col items-center justify-center cursor-pointer">
-                <Upload
-                  size={18}
-                  className="mb-1 text-white/50"
-                />
+                <Upload size={18} className="mb-1 text-white/50" />
 
                 <span className="text-[11px] text-white/60">
                   Upload Images
@@ -205,6 +218,7 @@ export default function AddProjectModal({
 
                 <input
                   type="file"
+                  accept="image/*"
                   multiple
                   hidden
                   onChange={handleImages}
@@ -223,11 +237,13 @@ export default function AddProjectModal({
                 >
                   <img
                     src={img}
+                    alt={`Selected preview ${i + 1}`}
                     className="w-full h-24 object-cover"
                   />
 
                   <button
                     type="button"
+                    aria-label={`Remove image ${i + 1}`}
                     onClick={() => removeImage(i)}
                     className="absolute top-2 right-2 bg-black/70 hover:bg-black rounded-full p-1.5"
                   >
@@ -246,9 +262,7 @@ export default function AddProjectModal({
 
             <textarea
               value={desc}
-              onChange={(e) =>
-                setDesc(e.target.value)
-              }
+              onChange={(e) => setDesc(e.target.value)}
               className="w-full mt-2 px-4 py-3 min-h-[110px] bg-[#111] border border-white/10 rounded-2xl outline-none resize-none text-sm"
             />
           </div>
@@ -256,41 +270,33 @@ export default function AddProjectModal({
           {/* URL */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <input
-              placeholder="Live URL"
+              placeholder="Live URL (https://...)"
               value={live}
-              onChange={(e) =>
-                setLive(e.target.value)
-              }
+              onChange={(e) => setLive(e.target.value)}
               className="px-4 py-3 bg-[#111] border border-white/10 rounded-2xl outline-none text-sm"
             />
 
             <input
-              placeholder="Github URL"
+              placeholder="GitHub URL (https://...)"
               value={github}
-              onChange={(e) =>
-                setGithub(e.target.value)
-              }
+              onChange={(e) => setGithub(e.target.value)}
               className="px-4 py-3 bg-[#111] border border-white/10 rounded-2xl outline-none text-sm"
             />
           </div>
 
           {/* TECH */}
           <input
-            placeholder="Technologies"
+            placeholder="Technologies (comma-separated, e.g. React, Next.js)"
             value={tech}
-            onChange={(e) =>
-              setTech(e.target.value)
-            }
+            onChange={(e) => setTech(e.target.value)}
             className="w-full px-4 py-3 bg-[#111] border border-white/10 rounded-2xl outline-none text-sm"
           />
 
           {/* FEATURES */}
           <input
-            placeholder="Key Features"
+            placeholder="Key Features (comma-separated)"
             value={features}
-            onChange={(e) =>
-              setFeatures(e.target.value)
-            }
+            onChange={(e) => setFeatures(e.target.value)}
             className="w-full px-4 py-3 bg-[#111] border border-white/10 rounded-2xl outline-none text-sm"
           />
 
@@ -307,7 +313,7 @@ export default function AddProjectModal({
             <button
               type="submit"
               disabled={loading}
-              className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-white text-black font-medium hover:opacity-90 transition text-sm"
+              className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-white text-black font-medium hover:opacity-90 transition text-sm disabled:opacity-60"
             >
               {loading ? "Saving..." : "Save"}
             </button>

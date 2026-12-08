@@ -5,21 +5,11 @@ import { motion } from 'framer-motion'
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
-  const [isMobile, setIsMobile] = useState(false)
   const [open, setOpen] = useState(false)
   const [activeSection, setActiveSection] = useState('home')
-  const [mounted, setMounted] = useState(false)
-
-  // 🔥 navbar muncul sekali aja
   const [showNavbar, setShowNavbar] = useState(false)
 
   useEffect(() => {
-    setMounted(true)
-
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768)
-    }
-
     const handleScroll = () => {
       setScrolled(window.scrollY > 20)
 
@@ -38,25 +28,24 @@ export default function Navbar() {
       }
     }
 
-    handleResize()
     handleScroll()
-
-    window.addEventListener('resize', handleResize)
-    window.addEventListener('scroll', handleScroll)
+    window.addEventListener('scroll', handleScroll, { passive: true })
 
     return () => {
-      window.removeEventListener('resize', handleResize)
       window.removeEventListener('scroll', handleScroll)
     }
   }, [])
 
-  // 🔥 navbar animasi cuma pas refresh
   useEffect(() => {
     const navbarPlayed = sessionStorage.getItem('navbarPlayed')
+    const skipIntro =
+      window.location.hash === '#portfolio' ||
+      sessionStorage.getItem('skipIntroOnce') === 'true'
 
-    if (navbarPlayed) {
-      setShowNavbar(true)
-      return
+    if (navbarPlayed || skipIntro) {
+      sessionStorage.setItem('navbarPlayed', 'true')
+      const raf = requestAnimationFrame(() => setShowNavbar(true))
+      return () => cancelAnimationFrame(raf)
     }
 
     const timer = setTimeout(() => {
@@ -66,8 +55,6 @@ export default function Navbar() {
 
     return () => clearTimeout(timer)
   }, [])
-
-  if (!mounted) return null
 
   const smoothScrollTo = (
     e: React.MouseEvent<HTMLAnchorElement>,
@@ -133,32 +120,19 @@ export default function Navbar() {
         duration: 0.8,
         ease: [0.22, 1, 0.36, 1],
       }}
-      style={{
-        position: 'fixed',
-        top: 20,
-        left: isMobile ? 20 : 60,
-        right: isMobile ? 20 : 60,
-        zIndex: 50,
-      }}
+      className="fixed top-5 left-5 right-5 md:left-[60px] md:right-[60px] z-50"
     >
       <div
+        className="flex justify-between items-center px-[30px] py-[10px] w-full rounded-full backdrop-blur-md border border-[var(--border)] select-none"
         style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '10px 30px',
-          width: '100%',
-          borderRadius: 999,
           backgroundColor: scrolled
             ? 'rgba(13,13,13,0.85)'
             : 'rgba(13,13,13,0.5)',
-          backdropFilter: 'blur(12px)',
-          border: '1px solid var(--border)',
         }}
       >
         <span
           style={{
-            fontFamily: "'DM Mono', monospace",
+            fontFamily: 'var(--font-dm-mono), monospace',
             fontSize: 13,
             color: 'var(--text-secondary)',
             letterSpacing: '0.1em',
@@ -167,86 +141,68 @@ export default function Navbar() {
           sanjay.dev
         </span>
 
-        {!isMobile && (
-          <div style={{ display: 'flex', gap: 40 }}>
-            {navItems.map((item) => {
-              const isActive = activeSection === item.id
+        <div className="hidden md:flex gap-10">
+          {navItems.map((item) => {
+            const isActive = activeSection === item.id
 
-              return (
-                <a
-                  key={item.id}
-                  href={`#${item.id}`}
-                  onClick={(e) => smoothScrollTo(e, `#${item.id}`)}
+            return (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => smoothScrollTo(e, `#${item.id}`)}
+                style={{
+                  position: 'relative',
+                  fontFamily: 'var(--font-dm-mono), monospace',
+                  fontSize: 13,
+                  color: isActive
+                    ? 'var(--text-primary)'
+                    : 'var(--text-secondary)',
+                  textDecoration: 'none',
+                  letterSpacing: '0.08em',
+                  cursor: 'pointer',
+                  paddingBottom: 4,
+                  transition: '0.25s ease',
+                }}
+              >
+                {item.label}
+
+                <span
                   style={{
-                    position: 'relative',
-                    fontFamily: "'DM Mono', monospace",
-                    fontSize: 13,
-                    color: isActive
-                      ? 'var(--text-primary)'
-                      : 'var(--text-secondary)',
-                    textDecoration: 'none',
-                    letterSpacing: '0.08em',
-                    cursor: 'pointer',
-                    paddingBottom: 4,
-                    transition: '0.25s ease',
+                    position: 'absolute',
+                    bottom: 0,
+                    left: 0,
+                    width: '100%',
+                    height: 1,
+                    background: 'white',
+                    transform: isActive ? 'scaleX(1)' : 'scaleX(0)',
+                    transformOrigin: 'left',
+                    transition: 'transform 0.25s ease',
                   }}
-                >
-                  {item.label}
+                />
+              </a>
+            )
+          })}
+        </div>
 
-                  <span
-                    style={{
-                      position: 'absolute',
-                      bottom: 0,
-                      left: 0,
-                      width: '100%',
-                      height: 1,
-                      background: 'white',
-                      transform: isActive
-                        ? 'scaleX(1)'
-                        : 'scaleX(0)',
-                      transformOrigin: 'left',
-                      transition: 'transform 0.25s ease',
-                    }}
-                  />
-                </a>
-              )
-            })}
-          </div>
-        )}
-
-        {isMobile && (
-          <div
-            onClick={() => setOpen(!open)}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 4,
-              cursor: 'pointer',
-            }}
-          >
-            <span style={{ width: 20, height: 2, background: 'white' }} />
-            <span style={{ width: 20, height: 2, background: 'white' }} />
-            <span style={{ width: 20, height: 2, background: 'white' }} />
-          </div>
-        )}
+        <button
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex md:hidden flex-col gap-1 cursor-pointer p-1"
+        >
+          <span className="w-5 h-[2px] bg-white block" />
+          <span className="w-5 h-[2px] bg-white block" />
+          <span className="w-5 h-[2px] bg-white block" />
+        </button>
       </div>
 
-      {isMobile && open && (
+      {open && (
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          style={{
-            marginTop: 10,
-            borderRadius: 16,
-            background: 'rgba(13,13,13,0.9)',
-            border: '1px solid var(--border)',
-            backdropFilter: 'blur(12px)',
-            padding: 20,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 18,
-          }}
+          transition={{ duration: 0.3 }}
+          className="md:hidden mt-2.5 rounded-2xl bg-[rgba(13,13,13,0.92)] border border-[var(--border)] backdrop-blur-md p-5 flex flex-col gap-4"
         >
           {navItems.map((item) => {
             const isActive = activeSection === item.id
@@ -257,7 +213,7 @@ export default function Navbar() {
                 href={`#${item.id}`}
                 onClick={(e) => smoothScrollTo(e, `#${item.id}`)}
                 style={{
-                  fontFamily: "'DM Mono', monospace",
+                  fontFamily: 'var(--font-dm-mono), monospace',
                   fontSize: 13,
                   color: isActive
                     ? 'var(--text-primary)'

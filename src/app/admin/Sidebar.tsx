@@ -9,66 +9,54 @@ import {
   Layers,
   Menu,
   X,
+  LogOut,
+  ExternalLink,
 } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect } from "react";
 
-export default function Sidebar() {
-  const pathname = usePathname();
+const ADMIN_MENUS = [
+  {
+    name: "Dashboard",
+    icon: LayoutDashboard,
+    path: "/admin/dashboard",
+  },
+  {
+    name: "Projects",
+    icon: Folder,
+    path: "/admin/projects",
+  },
+  {
+    name: "Certificates",
+    icon: Award,
+    path: "/admin/certificates",
+  },
+  {
+    name: "Comments",
+    icon: MessageSquare,
+    path: "/admin/comments",
+  },
+  {
+    name: "Tech Stack",
+    icon: Layers,
+    path: "/admin/tech",
+  },
+];
 
-  const [open, setOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
-
-  const menus = [
-    {
-      name: "Dashboard",
-      icon: LayoutDashboard,
-      path: "/admin/dashboard",
-    },
-    {
-      name: "Projects",
-      icon: Folder,
-      path: "/admin/projects",
-    },
-    {
-      name: "Certificates",
-      icon: Award,
-      path: "/admin/certificates",
-    },
-    {
-      name: "Comments",
-      icon: MessageSquare,
-      path: "/admin/comments",
-    },
-    {
-      name: "Tech Stack",
-      icon: Layers,
-      path: "/admin/tech",
-    },
-  ];
-
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 1024);
-    };
-
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-
-    return () =>
-      window.removeEventListener("resize", checkMobile);
-  }, []);
-
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
-  const SidebarContent = ({
-    hideTitle = false,
-  }: {
-    hideTitle?: boolean;
-  }) => (
+function SidebarContent({
+  pathname,
+  hideTitle = false,
+  onNavigate,
+  onSignOut,
+}: {
+  pathname: string;
+  hideTitle?: boolean;
+  onNavigate?: () => void;
+  onSignOut: () => void;
+}) {
+  return (
     <>
       {/* TOP */}
       <div>
@@ -79,14 +67,15 @@ export default function Sidebar() {
         )}
 
         <nav className="space-y-2">
-          {menus.map((menu, i) => {
+          {ADMIN_MENUS.map((menu) => {
             const Icon = menu.icon;
-            const active = pathname === menu.path;
+            const active = pathname.startsWith(menu.path);
 
             return (
               <Link
-                key={i}
+                key={menu.path}
                 href={menu.path}
+                onClick={onNavigate}
                 className="block"
               >
                 <motion.div
@@ -148,18 +137,63 @@ export default function Sidebar() {
       </div>
 
       {/* BOTTOM */}
-      <div className="text-xs text-white/35 tracking-wide">
-        © 2026 Admin
+      <div className="space-y-2 pt-4 border-t border-white/10">
+        <Link
+          href="/"
+          onClick={onNavigate}
+          className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs text-white/60 hover:text-white hover:bg-white/[0.05] transition"
+        >
+          <ExternalLink size={15} />
+          View Portfolio
+        </Link>
+
+        <button
+          onClick={onSignOut}
+          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs text-red-300/80 hover:text-red-300 hover:bg-red-500/10 transition"
+        >
+          <LogOut size={15} />
+          Sign Out
+        </button>
+
+        <div className="text-[11px] text-white/30 tracking-wide px-4 pt-2">
+          © 2026 Admin
+        </div>
       </div>
     </>
   );
+}
+
+export default function Sidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const [open, setOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+
+  const handleSignOut = async () => {
+    setOpen(false);
+    await supabase.auth.signOut();
+    router.replace("/admin/login");
+    router.refresh();
+  };
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 1024);
+    };
+
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
 
   return (
     <>
       {/* DESKTOP */}
       {!isMobile && (
         <aside className="fixed left-0 top-0 h-screen w-[250px] bg-black border-r border-white/10 p-6 flex flex-col justify-between overflow-hidden z-50">
-          <SidebarContent />
+          <SidebarContent pathname={pathname} onSignOut={handleSignOut} />
         </aside>
       )}
 
@@ -173,6 +207,7 @@ export default function Sidebar() {
             </h1>
 
             <button
+              aria-label="Open menu"
               onClick={() => setOpen(true)}
               className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-white"
             >
@@ -212,6 +247,7 @@ export default function Sidebar() {
                     </h1>
 
                     <button
+                      aria-label="Close menu"
                       onClick={() => setOpen(false)}
                       className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-white"
                     >
@@ -221,7 +257,12 @@ export default function Sidebar() {
 
                   {/* CONTENT */}
                   <div className="flex-1 flex flex-col justify-between">
-                    <SidebarContent hideTitle />
+                    <SidebarContent
+                      pathname={pathname}
+                      hideTitle
+                      onNavigate={() => setOpen(false)}
+                      onSignOut={handleSignOut}
+                    />
                   </div>
                 </motion.aside>
               </>

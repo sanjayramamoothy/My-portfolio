@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "@/app/admin/Sidebar";
 import { supabase } from "@/lib/supabase";
+import {
+  buildSafeStorageFilename,
+  extractStoragePathFromPublicUrl,
+  validateImageFile,
+} from "@/lib/formatters";
+import type { TechStack } from "@/types/portfolio";
 import { Plus, Trash2, Pencil, X, Upload } from "lucide-react";
 import Swal from "sweetalert2";
 
 export default function TechStackPage() {
-  const [techStacks, setTechStacks] = useState<any[]>([]);
+  const [techStacks, setTechStacks] = useState<TechStack[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [open, setOpen] = useState(false);
@@ -16,11 +22,39 @@ export default function TechStackPage() {
   const [name, setName] = useState("");
   const [logo, setLogo] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
+  const objectUrlRef = useRef<string | null>(null);
 
   const [saving, setSaving] = useState(false);
 
+  const fetchTechStacks = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("tech_stack")
+      .select("*")
+      .order("created_at", { ascending: true });
+
+    if (!error && data) {
+      setTechStacks(data as TechStack[]);
+    }
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
-    fetchTechStacks();
+    let active = true;
+
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from("tech_stack")
+        .select("*")
+        .order("created_at", { ascending: true });
+
+      if (!active) return;
+      if (!error && data) {
+        setTechStacks(data as TechStack[]);
+      }
+      setLoading(false);
+    };
+
+    loadInitial();
 
     const channel = supabase
       .channel("techstack-realtime")
@@ -38,26 +72,19 @@ export default function TechStackPage() {
       .subscribe();
 
     return () => {
+      active = false;
       supabase.removeChannel(channel);
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
     };
-  }, []);
-
-  const fetchTechStacks = async () => {
-    const { data } = await supabase
-      .from("tech_stack")
-      .select("*");
-
-    const sorted = (data || []).sort(
-      (a, b) =>
-        new Date(a.created_at).getTime() -
-        new Date(b.created_at).getTime()
-    );
-
-    setTechStacks(sorted);
-    setLoading(false);
-  };
+  }, [fetchTechStacks]);
 
   const resetForm = () => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
     setName("");
     setLogo(null);
     setPreview("");
@@ -66,64 +93,123 @@ export default function TechStackPage() {
 
   const handleImage = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-
+    e.target.value = "";
     if (!file) return;
 
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      Swal.fire({
+        title: "Invalid Image",
+        text: validationError,
+        icon: "warning",
+        background: "#111",
+        color: "#fff",
+      });
+      return;
+    }
+
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+    }
+    const url = URL.createObjectURL(file);
+    objectUrlRef.current = url;
     setLogo(file);
-    setPreview(URL.createObjectURL(file));
+    setPreview(url);
   };
 
   const handleSave = async () => {
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      Swal.fire({
+        title: "Validation Error",
+        text: "Technology name is required.",
+        icon: "warning",
+        background: "#111",
+        color: "#fff",
+      });
+      return;
+    }
 
     setSaving(true);
 
-    let logoUrl = preview;
+    let logoUrl: string | null = preview || null;
 
     if (logo) {
-      const fileName = `tech-${Date.now()}-${logo.name}`;
+      const fileName = buildSafeStorageFilename("tech", logo.name);
 
       const { error: uploadError } = await supabase.storage
         .from("tech-stack")
         .upload(fileName, logo);
 
-      if (!uploadError) {
-        const { data } = supabase.storage
-          .from("tech-stack")
-          .getPublicUrl(fileName);
-
-        logoUrl = data.publicUrl;
+      if (uploadError) {
+        setSaving(false);
+        Swal.fire({
+          title: "Upload Failed",
+          text: uploadError.message,
+          icon: "error",
+          background: "#111",
+          color: "#fff",
+        });
+        return;
       }
+
+      const { data } = supabase.storage
+        .from("tech-stack")
+        .getPublicUrl(fileName);
+
+      logoUrl = data.publicUrl;
     }
 
     if (editId) {
-      await supabase
+      const { error } = await supabase
         .from("tech_stack")
         .update({
-          name,
+          name: name.trim(),
           logo_url: logoUrl,
         })
         .eq("id", editId);
+
+      if (error) {
+        setSaving(false);
+        Swal.fire({
+          title: "Update Failed",
+          text: error.message,
+          icon: "error",
+          background: "#111",
+          color: "#fff",
+        });
+        return;
+      }
     } else {
-      await supabase.from("tech_stack").insert([
+      const { error } = await supabase.from("tech_stack").insert([
         {
-          name,
+          name: name.trim(),
           logo_url: logoUrl,
         },
       ]);
+
+      if (error) {
+        setSaving(false);
+        Swal.fire({
+          title: "Save Failed",
+          text: error.message,
+          icon: "error",
+          background: "#111",
+          color: "#fff",
+        });
+        return;
+      }
     }
 
     setSaving(false);
     setOpen(false);
     resetForm();
-
     fetchTechStacks();
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (item: TechStack) => {
     const result = await Swal.fire({
       title: "Delete Tech Stack?",
-      text: "Data yang dihapus tidak bisa dikembalikan.",
+      text: "Deleted items cannot be recovered.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Yes, Delete",
@@ -140,16 +226,22 @@ export default function TechStackPage() {
     const { error } = await supabase
       .from("tech_stack")
       .delete()
-      .eq("id", id);
+      .eq("id", item.id);
 
     if (!error) {
-      setTechStacks((prev) =>
-        prev.filter((item) => item.id !== id)
+      const storagePath = extractStoragePathFromPublicUrl(
+        item.logo_url,
+        "tech-stack"
       );
+      if (storagePath) {
+        await supabase.storage.from("tech-stack").remove([storagePath]);
+      }
+
+      setTechStacks((prev) => prev.filter((t) => t.id !== item.id));
 
       Swal.fire({
         title: "Deleted!",
-        text: "Tech stack berhasil dihapus.",
+        text: "Tech stack removed successfully.",
         icon: "success",
         timer: 1800,
         showConfirmButton: false,
@@ -159,7 +251,7 @@ export default function TechStackPage() {
     } else {
       Swal.fire({
         title: "Failed",
-        text: "Gagal menghapus tech stack.",
+        text: error.message || "Failed to delete tech stack.",
         icon: "error",
         background: "#111",
         color: "#fff",
@@ -167,19 +259,17 @@ export default function TechStackPage() {
     }
   };
 
-  const handleEdit = (item: any) => {
+  const handleEdit = (item: TechStack) => {
+    resetForm();
     setEditId(item.id);
     setName(item.name);
-    setPreview(item.logo_url);
+    setPreview(item.logo_url || "");
     setOpen(true);
   };
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white">
-      {/* SIDEBAR */}
-      <div className="fixed left-0 top-0 h-screen z-40">
-        <Sidebar />
-      </div>
+      <Sidebar />
 
       {/* MAIN */}
       <main className="ml-0 lg:ml-[250px] min-h-screen">
@@ -210,9 +300,7 @@ export default function TechStackPage() {
 
           {/* GRID */}
           {loading ? (
-            <div className="text-white/40 text-sm">
-              Loading...
-            </div>
+            <div className="text-white/40 text-sm">Loading...</div>
           ) : techStacks.length === 0 ? (
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] h-[220px] flex items-center justify-center text-white/35 text-sm">
               No tech stack
@@ -225,11 +313,12 @@ export default function TechStackPage() {
                   className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5 hover:border-white/20 transition"
                 >
                   <div className="flex justify-between items-start mb-4">
-                    <div className="w-14 h-14 rounded-2xl bg-white/[0.04] border border-white/10 overflow-hidden flex items-center justify-center shrink-0">
+                    <div className="w-14 h-14 rounded-2xl bg-white/[0.04] border border-white/10 overflow-hidden flex items-center justify-center p-2 shrink-0">
                       {item.logo_url ? (
                         <img
                           src={item.logo_url}
-                          className="w-full h-full object-cover"
+                          alt={item.name}
+                          className="w-full h-full object-contain"
                         />
                       ) : (
                         <div className="w-full h-full bg-white/[0.03]" />
@@ -238,6 +327,7 @@ export default function TechStackPage() {
 
                     <div className="flex gap-2 ml-3">
                       <button
+                        aria-label={`Edit ${item.name}`}
                         onClick={() => handleEdit(item)}
                         className="w-9 h-9 rounded-xl border border-white/10 hover:bg-white/10 flex items-center justify-center transition"
                       >
@@ -245,7 +335,8 @@ export default function TechStackPage() {
                       </button>
 
                       <button
-                        onClick={() => handleDelete(item.id)}
+                        aria-label={`Delete ${item.name}`}
+                        onClick={() => handleDelete(item)}
                         className="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 flex items-center justify-center hover:bg-red-500/20 transition"
                       >
                         <Trash2 size={14} />
@@ -274,6 +365,7 @@ export default function TechStackPage() {
               </h2>
 
               <button
+                aria-label="Close modal"
                 onClick={() => {
                   setOpen(false);
                   resetForm();
@@ -285,22 +377,18 @@ export default function TechStackPage() {
             </div>
 
             {/* IMAGE */}
-            <label className="border border-dashed border-white/10 rounded-2xl bg-[#0f0f0f] h-40 sm:h-44 flex flex-col items-center justify-center cursor-pointer overflow-hidden mb-4">
+            <label className="border border-dashed border-white/10 rounded-2xl bg-[#0f0f0f] h-40 sm:h-44 flex flex-col items-center justify-center cursor-pointer overflow-hidden mb-4 p-4">
               {preview ? (
                 <img
                   src={preview}
-                  className="w-full h-full object-cover"
+                  alt="Logo preview"
+                  className="w-full h-full object-contain"
                 />
               ) : (
                 <>
-                  <Upload
-                    size={22}
-                    className="text-white/50 mb-2"
-                  />
+                  <Upload size={22} className="text-white/50 mb-2" />
 
-                  <p className="text-sm text-white/50">
-                    Upload Logo
-                  </p>
+                  <p className="text-sm text-white/50">Upload Logo</p>
                 </>
               )}
 
@@ -335,7 +423,7 @@ export default function TechStackPage() {
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-black hover:opacity-90 transition"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white text-black hover:opacity-90 transition disabled:opacity-60"
               >
                 {saving ? "Saving..." : "Save"}
               </button>

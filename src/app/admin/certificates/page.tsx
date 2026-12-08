@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Pencil, X, Upload } from "lucide-react";
 import Sidebar from "@/app/admin/Sidebar";
 import { supabase } from "@/lib/supabase";
+import {
+  buildSafeStorageFilename,
+  extractStoragePathFromPublicUrl,
+  validateImageFile,
+} from "@/lib/formatters";
+import type { Certificate } from "@/types/portfolio";
 import Swal from "sweetalert2";
 
 export default function CertificatesPage() {
-  const [certificates, setCertificates] = useState<any[]>([]);
+  const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [open, setOpen] = useState(false);
@@ -16,11 +22,39 @@ export default function CertificatesPage() {
   const [title, setTitle] = useState("");
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
+  const objectUrlRef = useRef<string | null>(null);
 
   const [saving, setSaving] = useState(false);
 
+  const fetchCertificates = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("certificates")
+      .select("*")
+      .order("created_at", { ascending: true });
+
+    if (!error && data) {
+      setCertificates(data as Certificate[]);
+    }
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
-    fetchCertificates();
+    let active = true;
+
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from("certificates")
+        .select("*")
+        .order("created_at", { ascending: true });
+
+      if (!active) return;
+      if (!error && data) {
+        setCertificates(data as Certificate[]);
+      }
+      setLoading(false);
+    };
+
+    loadInitial();
 
     const channel = supabase
       .channel("certificates-realtime")
@@ -33,28 +67,24 @@ export default function CertificatesPage() {
         },
         () => {
           fetchCertificates();
-        },
+        }
       )
       .subscribe();
 
     return () => {
+      active = false;
       supabase.removeChannel(channel);
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
     };
-  }, []);
-
-  const fetchCertificates = async () => {
-  const { data } = await supabase
-    .from("certificates")
-    .select("*")
-    .order("created_at", {
-      ascending: true,
-    });
-
-  setCertificates(data || []);
-  setLoading(false);
-};
+  }, [fetchCertificates]);
 
   const resetForm = () => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
     setTitle("");
     setImage(null);
     setPreview("");
@@ -63,64 +93,123 @@ export default function CertificatesPage() {
 
   const handleImage = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-
+    e.target.value = "";
     if (!file) return;
 
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      Swal.fire({
+        title: "Invalid Image",
+        text: validationError,
+        icon: "warning",
+        background: "#111",
+        color: "#fff",
+      });
+      return;
+    }
+
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+    }
+    const url = URL.createObjectURL(file);
+    objectUrlRef.current = url;
     setImage(file);
-    setPreview(URL.createObjectURL(file));
+    setPreview(url);
   };
 
   const handleSave = async () => {
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      Swal.fire({
+        title: "Validation Error",
+        text: "Certificate title is required.",
+        icon: "warning",
+        background: "#111",
+        color: "#fff",
+      });
+      return;
+    }
 
     setSaving(true);
 
-    let imageUrl = preview;
+    let imageUrl: string | null = preview || null;
 
     if (image) {
-      const fileName = `certificate-${Date.now()}-${image.name}`;
+      const fileName = buildSafeStorageFilename("certificate", image.name);
 
       const { error: uploadError } = await supabase.storage
         .from("certificates")
         .upload(fileName, image);
 
-      if (!uploadError) {
-        const { data } = supabase.storage
-          .from("certificates")
-          .getPublicUrl(fileName);
-
-        imageUrl = data.publicUrl;
+      if (uploadError) {
+        setSaving(false);
+        Swal.fire({
+          title: "Upload Failed",
+          text: uploadError.message,
+          icon: "error",
+          background: "#111",
+          color: "#fff",
+        });
+        return;
       }
+
+      const { data } = supabase.storage
+        .from("certificates")
+        .getPublicUrl(fileName);
+
+      imageUrl = data.publicUrl;
     }
 
     if (editId) {
-      await supabase
+      const { error } = await supabase
         .from("certificates")
         .update({
-          title,
+          title: title.trim(),
           image_url: imageUrl,
         })
         .eq("id", editId);
+
+      if (error) {
+        setSaving(false);
+        Swal.fire({
+          title: "Update Failed",
+          text: error.message,
+          icon: "error",
+          background: "#111",
+          color: "#fff",
+        });
+        return;
+      }
     } else {
-      await supabase.from("certificates").insert([
+      const { error } = await supabase.from("certificates").insert([
         {
-          title,
+          title: title.trim(),
           image_url: imageUrl,
         },
       ]);
+
+      if (error) {
+        setSaving(false);
+        Swal.fire({
+          title: "Save Failed",
+          text: error.message,
+          icon: "error",
+          background: "#111",
+          color: "#fff",
+        });
+        return;
+      }
     }
 
     setSaving(false);
-setOpen(false);
-resetForm();
-
-fetchCertificates
+    setOpen(false);
+    resetForm();
+    fetchCertificates();
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (item: Certificate) => {
     const result = await Swal.fire({
       title: "Delete Certificate?",
-      text: "Certificate yang dihapus tidak bisa dikembalikan.",
+      text: "Deleted certificates cannot be recovered.",
       icon: "warning",
       showCancelButton: true,
       confirmButtonText: "Yes, Delete",
@@ -134,14 +223,25 @@ fetchCertificates
 
     if (!result.isConfirmed) return;
 
-    const { error } = await supabase.from("certificates").delete().eq("id", id);
+    const { error } = await supabase
+      .from("certificates")
+      .delete()
+      .eq("id", item.id);
 
     if (!error) {
-      setCertificates((prev) => prev.filter((item) => item.id !== id));
+      const storagePath = extractStoragePathFromPublicUrl(
+        item.image_url,
+        "certificates"
+      );
+      if (storagePath) {
+        await supabase.storage.from("certificates").remove([storagePath]);
+      }
+
+      setCertificates((prev) => prev.filter((c) => c.id !== item.id));
 
       Swal.fire({
         title: "Deleted!",
-        text: "Certificate berhasil dihapus.",
+        text: "Certificate removed successfully.",
         icon: "success",
         timer: 1800,
         showConfirmButton: false,
@@ -151,7 +251,7 @@ fetchCertificates
     } else {
       Swal.fire({
         title: "Failed",
-        text: "Gagal menghapus certificate.",
+        text: error.message || "Failed to delete certificate.",
         icon: "error",
         background: "#111",
         color: "#fff",
@@ -159,16 +259,16 @@ fetchCertificates
     }
   };
 
-  const handleEdit = (item: any) => {
+  const handleEdit = (item: Certificate) => {
+    resetForm();
     setTitle(item.title);
-    setPreview(item.image_url);
+    setPreview(item.image_url || "");
     setEditId(item.id);
     setOpen(true);
   };
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white">
-      {/* SIDEBAR */}
       <Sidebar />
 
       {/* MAIN */}
@@ -215,6 +315,7 @@ fetchCertificates
                     {item.image_url ? (
                       <img
                         src={item.image_url}
+                        alt={item.title}
                         className="w-full h-full object-cover hover:scale-105 transition duration-500"
                       />
                     ) : (
@@ -245,7 +346,8 @@ fetchCertificates
                     </button>
 
                     <button
-                      onClick={() => handleDelete(item.id)}
+                      aria-label={`Delete ${item.title}`}
+                      onClick={() => handleDelete(item)}
                       className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 transition flex items-center justify-center text-red-300"
                     >
                       <Trash2 size={15} />
@@ -269,6 +371,7 @@ fetchCertificates
               </h2>
 
               <button
+                aria-label="Close modal"
                 onClick={() => {
                   setOpen(false);
                   resetForm();
@@ -282,7 +385,11 @@ fetchCertificates
             {/* IMAGE */}
             <label className="border border-dashed border-white/10 rounded-2xl bg-[#0f0f0f] h-44 sm:h-52 flex flex-col items-center justify-center cursor-pointer overflow-hidden mb-4">
               {preview ? (
-                <img src={preview} className="w-full h-full object-cover" />
+                <img
+                  src={preview}
+                  alt="Certificate preview"
+                  className="w-full h-full object-cover"
+                />
               ) : (
                 <>
                   <Upload size={24} className="text-white/50 mb-2" />
@@ -324,7 +431,7 @@ fetchCertificates
               <button
                 onClick={handleSave}
                 disabled={saving}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white text-black font-medium"
+                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white text-black font-medium disabled:opacity-60"
               >
                 {saving ? "Saving..." : "Save"}
               </button>

@@ -5,7 +5,8 @@ import { motion } from "framer-motion";
 import App from "@/components/band/App";
 import TextType from "@/components/band/TextType";
 
-const skills = ["Python", "Java", "HTML","CSS",];
+const skills = ["Python", "Linux", "Git"];
+
 type HeroProps = {
   showApp: boolean;
 };
@@ -15,10 +16,14 @@ export default function Hero({ showApp }: HeroProps) {
 
   useEffect(() => {
     const heroPlayed = sessionStorage.getItem("heroPlayed");
+    const skipIntro =
+      window.location.hash === "#portfolio" ||
+      sessionStorage.getItem("skipIntroOnce") === "true";
 
-    if (heroPlayed === "true") {
-      setStartAnim(true);
-      return;
+    if (heroPlayed === "true" || skipIntro) {
+      sessionStorage.setItem("heroPlayed", "true");
+      const raf = requestAnimationFrame(() => setStartAnim(true));
+      return () => cancelAnimationFrame(raf);
     }
 
     const delay = 3600;
@@ -84,7 +89,7 @@ export default function Hero({ showApp }: HeroProps) {
         >
           <span
             style={{
-              fontFamily: "'DM Mono', monospace",
+              fontFamily: "var(--font-dm-mono), monospace",
               fontSize: 12,
               color: "var(--text-muted)",
               letterSpacing: "0.2em",
@@ -109,7 +114,7 @@ export default function Hero({ showApp }: HeroProps) {
               ease: [0.22, 1, 0.36, 1],
             }}
             style={{
-              fontSize: "clamp(32px, 6vw, 62px)",
+              fontSize: "clamp(30px, 5.2vw, 58px)",
               fontWeight: 800,
               lineHeight: 1.05,
               color: "var(--text-primary)",
@@ -117,7 +122,7 @@ export default function Hero({ showApp }: HeroProps) {
               marginBottom: 0,
             }}
           >
-            Frontend
+            Cloud &amp; DevOps
           </motion.h1>
 
           <motion.h1
@@ -133,7 +138,7 @@ export default function Hero({ showApp }: HeroProps) {
               ease: [0.22, 1, 0.36, 1],
             }}
             style={{
-              fontSize: "clamp(32px, 6vw, 62px)",
+              fontSize: "clamp(30px, 5.2vw, 58px)",
               fontWeight: 800,
               lineHeight: 1.05,
               color: "var(--text-secondary)",
@@ -141,7 +146,7 @@ export default function Hero({ showApp }: HeroProps) {
               marginBottom: 24,
             }}
           >
-            Developer
+            Enthusiast
           </motion.h1>
         </div>
 
@@ -154,14 +159,18 @@ export default function Hero({ showApp }: HeroProps) {
         >
           <span
             style={{
-              fontFamily: "'DM Mono', monospace",
+              fontFamily: "var(--font-dm-mono), monospace",
               fontSize: 15,
               color: "var(--text-secondary)",
               letterSpacing: "0.1em",
             }}
           >
             <TextType
-              text={["CSE Student", "Video Editor","Tech Enthusiast!"]}
+              text={[
+                "Cloud & DevOps Enthusiast",
+                "Pre-Final Year CSE Student",
+                "Video Editor",
+              ]}
               typingSpeed={75}
               pauseDuration={1500}
               showCursor
@@ -184,7 +193,7 @@ export default function Hero({ showApp }: HeroProps) {
           style={{
             marginBottom: 28,
             width: "100%",
-            maxWidth: 460, // batas lebar biar jadi 3 baris
+            maxWidth: 460,
           }}
         >
           <p
@@ -196,9 +205,9 @@ export default function Hero({ showApp }: HeroProps) {
               textWrap: "pretty",
             }}
           >
-            Creating modern websites with a clean, responsive,and
-            elegant look.Transforming ideas and designs into engaging
-            and easy-to-use digital experiences.
+            Exploring cloud technologies and DevOps practices while building
+            practical software solutions. Passionate about automation,
+            problem-solving, and continuously learning emerging technologies.
           </p>
         </motion.div>
 
@@ -231,7 +240,7 @@ export default function Hero({ showApp }: HeroProps) {
               }}
               transition={{ duration: 0.5 }}
               style={{
-                fontFamily: "'DM Mono', monospace",
+                fontFamily: "var(--font-dm-mono), monospace",
                 fontSize: 11,
                 color: "var(--text-secondary)",
                 border: "1px solid var(--border)",
@@ -258,7 +267,7 @@ export default function Hero({ showApp }: HeroProps) {
         >
           <span
             style={{
-              fontFamily: "'DM Mono', monospace",
+              fontFamily: "var(--font-dm-mono), monospace",
               fontSize: 13,
               color: "var(--text-muted)",
             }}
@@ -268,7 +277,7 @@ export default function Hero({ showApp }: HeroProps) {
 
           <span
             style={{
-              fontFamily: "'DM Mono', monospace",
+              fontFamily: "var(--font-dm-mono), monospace",
               fontSize: 13,
               color: "var(--text-muted)",
             }}
@@ -277,6 +286,7 @@ export default function Hero({ showApp }: HeroProps) {
           </span>
         </motion.div>
       </div>
+
       {/* SCROLL INDICATOR */}
       <motion.div
         initial={false}
@@ -286,65 +296,42 @@ export default function Hero({ showApp }: HeroProps) {
           delay: 1.2,
           ease: [0.22, 1, 0.36, 1],
         }}
-        style={{
-          position: "absolute",
-          bottom: 38,
-          left: "50%",
-          transform: "translateX(-50%)",
-          zIndex: 20,
-          pointerEvents: "none",
-        }}
+        className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex justify-center"
       >
-        {/* SCROLL INDICATOR */}
-<motion.div
-  initial={false}
-  animate={
-    startAnim
-      ? { opacity: 1, y: 0 }
-      : { opacity: 0, y: 40 }
-  }
-  transition={{
-    duration: 0.9,
-    delay: 1.2,
-    ease: [0.22, 1, 0.36, 1],
-  }}
-  className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 pointer-events-none w-full flex justify-center"
->
-  <motion.div
-    animate={{
-      y: [0, 6, 0],
-      opacity: [1, 0.65, 1],
-    }}
-    transition={{
-      duration: 1.4,
-      repeat: Infinity,
-      ease: 'easeInOut',
-    }}
-    className="flex items-center justify-center gap-2"
-  >
-    <span
-      style={{
-        fontFamily: "'DM Mono', monospace",
-        fontSize: 11,
-        letterSpacing: '0.2em',
-        textTransform: 'uppercase',
-        color: 'var(--text-muted)',
-      }}
-    >
-      Scroll
-    </span>
+        <motion.div
+          animate={{
+            y: [0, 6, 0],
+            opacity: [1, 0.65, 1],
+          }}
+          transition={{
+            duration: 1.4,
+            repeat: Infinity,
+            ease: "easeInOut",
+          }}
+          className="flex items-center justify-center gap-2"
+        >
+          <span
+            style={{
+              fontFamily: "var(--font-dm-mono), monospace",
+              fontSize: 11,
+              letterSpacing: "0.2em",
+              textTransform: "uppercase",
+              color: "var(--text-muted)",
+            }}
+          >
+            Scroll
+          </span>
 
-    <span
-      style={{
-        fontSize: 16,
-        color: 'var(--text-secondary)',
-        lineHeight: 1,
-      }}
-    >
-      ↓
-    </span>
-  </motion.div>
-</motion.div>
+          <span
+            style={{
+              fontSize: 16,
+              color: "var(--text-secondary)",
+              lineHeight: 1,
+            }}
+          >
+            ↓
+          </span>
+        </motion.div>
       </motion.div>
     </section>
   );

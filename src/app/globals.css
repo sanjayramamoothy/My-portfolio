@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&display=swap');
-
 @import "tailwindcss/base";
 @import "tailwindcss/components";
 @import "tailwindcss/utilities";
@@ -16,10 +14,12 @@
 }
 
 /* Reset */
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
 }
 
 html {
@@ -30,16 +30,10 @@ html {
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
-  font-family: 'Syne', sans-serif;
+  font-family: var(--font-syne), sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   -ms-overflow-style: none; /* IE and old Edge */
-}
-
-/* Disable text selection and caret globally */
-* {
-  caret-color: transparent;
-  user-select: none;
 }
 
 /* Hide scrollbar globally */
@@ -54,12 +48,6 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: transparent;
-}
-
-/* Allow caret in form fields */
-input,
-textarea {
-  caret-color: white;
 }
 
 /* Custom scrollbar */
